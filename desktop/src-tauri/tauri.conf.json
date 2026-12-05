@@ -17,7 +17,8 @@
         "minHeight": 400,
         "maximized": true,
         "dragDropEnabled": false,
-        "label": "main"
+        "label": "main",
+        "create": false
       }
     ],
     "security": {

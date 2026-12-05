@@ -32,6 +32,18 @@ fn live_status() -> String {
     live::status()
 }
 
+/// check the website for a newer beleaf now; then poll live_status
+#[tauri::command]
+fn live_refresh() -> String {
+    live::refresh()
+}
+
+/// "status|last problem|folder|kept files", for About beleaf
+#[tauri::command]
+fn live_info() -> String {
+    live::info()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let mut ctx = tauri::generate_context!();
@@ -40,7 +52,16 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
-        .invoke_handler(tauri::generate_handler![startup_name, startup_file, live_status])
+        .invoke_handler(tauri::generate_handler![startup_name, startup_file, live_status, live_refresh, live_info])
+        // the window is opened here, after live.rs has set up (it isn't created from the config by itself), so the
+        // first page it shows is already the newest copy that was kept
+        .setup(|app| {
+            let cfg = app.config().app.windows.iter().find(|w| w.label == "main").cloned();
+            if let Some(cfg) = cfg {
+                tauri::WebviewWindowBuilder::from_config(app.handle(), &cfg)?.build()?;
+            }
+            Ok(())
+        })
         .run(ctx)
         .expect("beleaf couldn't start");
 }

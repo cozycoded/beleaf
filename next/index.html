@@ -8016,11 +8016,22 @@ function openAbout() {
       el('div', { class: 'actions' }, el('button', { class: 'btn', text: 'Check for updates…', onclick: () => { m.hidden = true; openUpdates(); } }), el('button', { class: 'btn primary', text: 'Close', onclick: () => m.hidden = true }))));
   }
   m.hidden = false;
+  // the Windows program / Android app: how its self-updating is doing
+  if (window.__TAURI__) {
+    const dl = m.querySelector('.about-dl'); let dd = dl.querySelector('.live-dd');
+    if (!dd) dl.append(el('dt', { text: 'Updates' }), dd = el('dd', { class: 'live-dd' }));
+    dd.textContent = '…';
+    window.__TAURI__.core.invoke('live_info').then(x => {
+      const [st, err, , kept] = String(x).split('|');
+      dd.textContent = ({ checking: 'Checking now…', same: 'Up to date', updated: 'New version downloaded (restart beleaf to use it)', offline: 'Couldn’t check' }[st] || st) + (err ? ' (' + err + ')' : '') + (kept && kept[0] === '0' ? ' · using the copy it was installed with' : '');
+    }).catch(() => { dd.textContent = 'This copy can’t update itself yet: reinstall it once'; });
+  }
 }
 
 /* ================= updates: is there a newer beleaf online? get it with one button ================= */
-const BELEAF_BUILD = '2026.12.04-2314';
-const updBase = () => location.href.split('#')[0].split('?')[0];
+const BELEAF_BUILD = '2026.12.04-2350';
+// the program/app (Tauri) shows a copy kept on the device, so it asks the website itself
+const updBase = () => window.__TAURI__ ? 'https://cozycoded.github.io/beleaf/' + (/\/next\//.test(location.pathname) ? 'next/' : '') : location.href.split('#')[0].split('?')[0];
 let updLatest = null, updAt = 0, updToasted = '';
 async function checkUpdate() {
   // asks the website for its newest page directly (past the offline copy) and reads its version
@@ -8028,7 +8039,22 @@ async function checkUpdate() {
   const m = (await r.text()).match(new RegExp('BELEAF' + "_BUILD = '([0-9.\\-]+)'")); updAt = Date.now();
   updLatest = m ? m[1] : null; return updLatest && updLatest > BELEAF_BUILD ? updLatest : null;
 }
+// the program/app: it downloads the newest copy itself (see desktop/src-tauri/src/live.rs), then reloads into it
+async function liveApply(btn) {
+  const T = window.__TAURI__, back = t => { if (btn) { btn.disabled = false; btn.textContent = t; } };
+  if (btn) { btn.disabled = true; btn.textContent = 'Updating…'; }
+  try { await saveNow(true); } catch { }
+  let s = '';
+  try {
+    await T.core.invoke('live_refresh');
+    for (let i = 0; i < 180; i++) { await new Promise(r => setTimeout(r, 1000)); s = await T.core.invoke('live_status'); if (s !== 'checking') break; }
+  } catch { toast('This copy of beleaf can’t update itself yet. Download and install it once more, and it will from then on.'); back('Update now'); return; }
+  if (s !== 'updated' && s !== 'same') { toast('Couldn’t download the update. Check your internet and try again.'); back('Try again'); return; }
+  try { sessionStorage.setItem('liveRestarted', '1'); } catch { }
+  location.reload();
+}
 async function applyUpdate(btn) {
+  if (window.__TAURI__) return liveApply(btn);
   if (btn) { btn.disabled = true; btn.textContent = 'Updating…'; }
   try { await saveNow(true); } catch { }
   try { const ok = await fetch(updBase() + '?fresh=' + Date.now(), { cache: 'no-store' }); if (!ok.ok) throw 0; }
